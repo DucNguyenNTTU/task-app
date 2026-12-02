@@ -1,4 +1,4 @@
-const CACHE = 'tasks-v1';
+const CACHE = 'tasks-v2';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {
@@ -14,13 +14,14 @@ self.addEventListener('activate', e => {
   );
 });
 
+// Lấy bản mới từ mạng trước, không có mạng thì dùng bản đã lưu.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
+    fetch(e.request).then(res => {
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(e.request, copy));
       return res;
-    }).catch(() => caches.match('./index.html')))
+    }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
   );
 });
