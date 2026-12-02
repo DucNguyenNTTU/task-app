@@ -114,6 +114,7 @@ main{max-width:760px;margin:0 auto;padding:0 16px 96px}
 .subrow input[type=text]{flex:1}
 .subadd{display:flex;gap:6px}
 .subadd input{flex:1}
+.subtoggle{align-self:flex-start;background:none;border:0;padding:4px 0 0;margin-top:4px;color:var(--accent);font-size:13px;font-weight:600;cursor:pointer}
 .confirm-modal{align-items:center}
 .dlg{background:var(--card);width:min(90vw,360px);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
 .dlg-h{font-weight:700;font-size:16px}
@@ -306,7 +307,7 @@ const I18N = {
     wd:['T2','T3','T4','T5','T6','T7','CN'],
     sTotal:'Tổng số việc', sDone:'Đã hoàn thành', sRate:'Tỷ lệ hoàn thành', sOverdue:'Quá hạn',
     sLast7:'Hoàn thành 7 ngày gần đây', sByCat:'Theo danh mục',
-    notifOn:'Đã bật thông báo', notifDenied:'Đã chặn thông báo. Hãy bật lại trong cài đặt trình duyệt',
+    notifOn:'Đã bật thông báo', notifOff:'Đã tắt thông báo', notifDenied:'Đã chặn thông báo. Hãy bật lại trong cài đặt trình duyệt',
     notifNa:'Trình duyệt không hỗ trợ thông báo', saveFail:'Không lưu được công việc',
     due_at:'Hạn',
     f_nodue:'Ghi chú', noteOnly:'Ghi chú',
@@ -333,7 +334,7 @@ const I18N = {
     wd:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
     sTotal:'Total tasks', sDone:'Completed', sRate:'Completion rate', sOverdue:'Overdue',
     sLast7:'Completed in the last 7 days', sByCat:'By category',
-    notifOn:'Notifications enabled', notifDenied:'Notifications are blocked. Enable them in browser settings',
+    notifOn:'Notifications enabled', notifOff:'Notifications disabled', notifDenied:'Notifications are blocked. Enable them in browser settings',
     notifNa:'This browser does not support notifications', saveFail:'Could not save task',
     due_at:'Due',
     f_nodue:'Notes', noteOnly:'Note',
@@ -355,6 +356,14 @@ let tasks = load();
 let view = 'list', filter = 'active', catFilter = '', search = '';
 let calMode = 'month', calCursor = new Date(), calSel = null;
 let editingId = null;
+// Trạng thái mở/thu việc con của từng công việc (lưu trên máy này)
+let subOpen = (() => { try { return JSON.parse(localStorage.getItem('tasks.subOpen') || '{}'); } catch (e) { return {}; } })();
+function toggleSubsOpen(id) {
+  subOpen[id] = !subOpen[id];
+  if (!subOpen[id]) delete subOpen[id];
+  try { localStorage.setItem('tasks.subOpen', JSON.stringify(subOpen)); } catch (e) {}
+  renderList(); renderCal();
+}
 
 const $ = s => document.querySelector(s);
 const t = k => (I18N[lang][k] ?? I18N.en[k] ?? k);
@@ -411,6 +420,7 @@ function card(x) {
   const subs = x.subtasks || [];
   const doneSubs = subs.filter(s => s.done).length;
   const rep = x.repeat && x.repeat !== 'none' ? x.repeat : '';
+  const open = !!subOpen[x.id];
   return `<div class="card task p${x.priority}${done ? ' is-done' : ''}" data-id="${esc(x.id)}">
     <input type="checkbox" class="chk" aria-label="done" ${done ? 'checked' : ''}>
     <div class="body">
@@ -421,10 +431,10 @@ function card(x) {
         <span class="pill st-${x.status}">${t(x.status)}</span>
         ${x.due ? `<span class="${over ? 'over' : ''}">⏰ ${fmtDue(x)}</span>` : `<span class="pill">📝 ${t('noteOnly')}</span>`}
         ${rep ? `<span class="pill">↻ ${t('rp_' + rep)}</span>` : ''}
-        ${subs.length ? `<span class="pill">☑ ${doneSubs}/${subs.length}</span>` : ''}
         ${(x.tags || []).map(g => `<span class="tag">#${esc(g)}</span>`).join('')}
       </div>
-      ${subs.length ? `<div class="subs">${subs.map((s, i) => `<div class="sub${s.done ? ' is-done' : ''}"><input type="checkbox" class="subchk" data-i="${i}" ${s.done ? 'checked' : ''}><span>${esc(s.title)}</span></div>`).join('')}</div>` : ''}
+      ${subs.length ? `<button type="button" class="subtoggle" data-toggle-subs="${esc(x.id)}" aria-expanded="${open}">${open ? '▾' : '▸'} ${t('subtasks')} ${doneSubs}/${subs.length}</button>` : ''}
+      ${subs.length && open ? `<div class="subs">${subs.map((s, i) => `<div class="sub${s.done ? ' is-done' : ''}"><input type="checkbox" class="subchk" data-i="${i}" ${s.done ? 'checked' : ''}><span>${esc(s.title)}</span></div>`).join('')}</div>` : ''}
     </div>
   </div>`;
 }
@@ -538,6 +548,7 @@ function applyI18n() {
   });
   document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
   $('#btnLang').textContent = lang === 'vi' ? 'EN' : 'VI';
+  if (typeof updateNotifBtn === 'function' && typeof remindOn !== 'undefined') updateNotifBtn();
   document.title = t('appTitle');
   render();
 }
@@ -641,6 +652,8 @@ function onCardClick(e) {
   if (!el) return;
   const x = tasks.find(z => z.id === el.dataset.id);
   if (!x) return;
+  const tg = e.target.closest('[data-toggle-subs]');
+  if (tg) { toggleSubsOpen(tg.dataset.toggleSubs); return; }
   if (e.target.matches('input.chk')) { toggleDone(x, e.target.checked); return; }
   if (e.target.matches('input.subchk')) { toggleSub(x, Number(e.target.dataset.i), e.target.checked); return; }
   openForm(x);
@@ -695,14 +708,35 @@ $('#btnLang').addEventListener('click', () => {
   applyI18n();
 });
 
+// Bật/tắt nhắc việc của app (lưu trên máy này)
+let remindOn = (() => { try { return localStorage.getItem('tasks.remind') !== 'off'; } catch (e) { return true; } })();
+function setRemindOn(v) {
+  remindOn = v;
+  try { localStorage.setItem('tasks.remind', v ? 'on' : 'off'); } catch (e) {}
+}
 function updateNotifBtn() {
-  $('#btnNotif').style.color = ('Notification' in window && Notification.permission === 'granted') ? 'var(--ok)' : '';
+  const b = $('#btnNotif');
+  const granted = 'Notification' in window && Notification.permission === 'granted';
+  b.textContent = remindOn ? '🔔' : '🔕';
+  b.style.color = remindOn && granted ? 'var(--ok)' : '';
+  b.title = remindOn ? t('notifOn') : t('notifOff');
 }
 $('#btnNotif').addEventListener('click', () => {
+  if (remindOn) {
+    setRemindOn(false);
+    updateNotifBtn();
+    toast(t('notifOff'));
+    return;
+  }
+  setRemindOn(true);
+  updateNotifBtn();
   if (!('Notification' in window)) { toast(t('notifNa')); return; }
   if (Notification.permission === 'granted') { toast(t('notifOn')); return; }
   if (Notification.permission === 'denied') { toast(t('notifDenied')); return; }
-  Notification.requestPermission().then(updateNotifBtn);
+  Notification.requestPermission().then(p => {
+    updateNotifBtn();
+    toast(p === 'granted' ? t('notifOn') : t('notifDenied'));
+  });
 });
 
 function getNotified() {
@@ -717,6 +751,7 @@ function notify(x) {
 }
 // Nhắc việc khi app đang mở: kiểm tra mỗi 30 giây, mỗi lần nhắc chỉ hiện một lần.
 function checkReminders() {
+  if (!remindOn) return;
   const now = Date.now();
   const notified = getNotified();
   let changed = false;
