@@ -101,6 +101,19 @@ main{max-width:760px;margin:0 auto;padding:0 16px 96px}
 .grow{flex:1}
 #toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 90px);display:flex;flex-direction:column;gap:8px;z-index:20;width:min(92vw,420px)}
 .toast{background:#111827;color:#fff;padding:10px 14px;border-radius:10px;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.toast{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.toast-btn{background:transparent;border:0;color:#a5b4fc;font-weight:700;padding:4px 6px;flex:0 0 auto}
+.subs{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.sub{display:flex;align-items:center;gap:8px;font-size:13px}
+.sub.is-done span{text-decoration:line-through;color:var(--muted)}
+.subchk,.sheet input[type=checkbox]{width:18px;height:18px;padding:0;accent-color:var(--accent);flex:0 0 auto}
+.subsec{display:flex;flex-direction:column;gap:6px}
+.sec-h{font-size:13px;color:var(--muted)}
+.subs-edit{display:flex;flex-direction:column;gap:6px}
+.subrow{display:flex;gap:6px;align-items:center}
+.subrow input[type=text]{flex:1}
+.subadd{display:flex;gap:6px}
+.subadd input{flex:1}
 </style>
 </head>
 <body>
@@ -222,6 +235,24 @@ main{max-width:760px;margin:0 auto;padding:0 16px 96px}
       <label><span data-i18n="time">Giờ</span>
         <input type="time" id="f-time"></label>
     </div>
+    <div class="row2">
+      <label><span data-i18n="repeat">Lặp lại</span>
+        <select id="f-repeat">
+          <option value="none" data-i18n="rp_none">Không lặp</option>
+          <option value="daily" data-i18n="rp_daily">Hằng ngày</option>
+          <option value="weekly" data-i18n="rp_weekly">Hằng tuần</option>
+          <option value="monthly" data-i18n="rp_monthly">Hằng tháng</option>
+        </select></label>
+      <span></span>
+    </div>
+    <div class="subsec">
+      <span class="sec-h" data-i18n="subtasks">Việc con</span>
+      <div id="f-subs" class="subs-edit"></div>
+      <div class="subadd">
+        <input id="f-subnew" maxlength="200" data-i18n-ph="addSub" placeholder="Thêm việc con...">
+        <button type="button" id="f-subadd" class="ghost" data-i18n="add">Thêm</button>
+      </div>
+    </div>
     <label><span data-i18n="tags">Thẻ (cách nhau bằng dấu phẩy)</span>
       <input id="f-tags" maxlength="200"></label>
     <div class="btns">
@@ -260,6 +291,10 @@ const I18N = {
     reminder:'Nhắc việc', notifOn:'Thông báo đã bật', notifDenied:'Trình duyệt đã chặn thông báo. Hãy bật lại trong cài đặt.',
     notifNa:'Trình duyệt không hỗ trợ thông báo', saveFail:'Không lưu được dữ liệu (bộ nhớ đầy hoặc bị chặn).',
     due_at:'Hạn',
+    repeat:'Lặp lại', subtasks:'Việc con', addSub:'Thêm việc con...', add:'Thêm',
+    rp_none:'Không lặp', rp_daily:'Hằng ngày', rp_weekly:'Hằng tuần', rp_monthly:'Hằng tháng',
+    undo:'Hoàn tác', undone:'Đã hoàn tác', markedDone:'Đã hoàn thành', markedUndone:'Đã bỏ hoàn thành',
+    deleted:'Đã xóa', recurNext:'Chuyển sang lần tiếp theo',
   },
   en: {
     appTitle:'My Tasks', tabList:'List', tabCal:'Calendar', tabStats:'Stats',
@@ -282,6 +317,10 @@ const I18N = {
     reminder:'Reminder', notifOn:'Notifications are on', notifDenied:'Notifications are blocked. Enable them in browser settings.',
     notifNa:'This browser does not support notifications', saveFail:'Could not save data (storage full or blocked).',
     due_at:'Due',
+    repeat:'Repeat', subtasks:'Subtasks', addSub:'Add subtask...', add:'Add',
+    rp_none:'Does not repeat', rp_daily:'Daily', rp_weekly:'Weekly', rp_monthly:'Monthly',
+    undo:'Undo', undone:'Undone', markedDone:'Marked done', markedUndone:'Marked not done',
+    deleted:'Deleted', recurNext:'Moved to next occurrence',
   }
 };
 
@@ -326,18 +365,30 @@ function fmtDue(x) {
   const date = d.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
   return x.allDay ? date : date + ' ' + d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 }
-function toast(msg) {
+function toast(msg, action) {
   const el = document.createElement('div');
   el.className = 'toast';
-  el.textContent = msg;
+  const span = document.createElement('span');
+  span.textContent = msg;
+  el.appendChild(span);
+  if (action) {
+    const b = document.createElement('button');
+    b.className = 'toast-btn';
+    b.textContent = action.label;
+    b.onclick = () => { action.fn(); el.remove(); };
+    el.appendChild(b);
+  }
   $('#toasts').appendChild(el);
-  setTimeout(() => el.remove(), 5000);
+  setTimeout(() => el.remove(), action ? 6000 : 5000);
 }
 
 /* ---------- rendering ---------- */
 function card(x) {
   const over = isOverdue(x);
   const done = x.status === 'done';
+  const subs = x.subtasks || [];
+  const doneSubs = subs.filter(s => s.done).length;
+  const rep = x.repeat && x.repeat !== 'none' ? x.repeat : '';
   return `<div class="card task p${x.priority}${done ? ' is-done' : ''}" data-id="${esc(x.id)}">
     <input type="checkbox" class="chk" aria-label="done" ${done ? 'checked' : ''}>
     <div class="body">
@@ -347,8 +398,11 @@ function card(x) {
         <span class="pill">${t('cat_' + x.category)}</span>
         <span class="pill st-${x.status}">${t(x.status)}</span>
         ${x.due ? `<span class="${over ? 'over' : ''}">⏰ ${fmtDue(x)}</span>` : ''}
+        ${rep ? `<span class="pill">↻ ${t('rp_' + rep)}</span>` : ''}
+        ${subs.length ? `<span class="pill">☑ ${doneSubs}/${subs.length}</span>` : ''}
         ${(x.tags || []).map(g => `<span class="tag">#${esc(g)}</span>`).join('')}
       </div>
+      ${subs.length ? `<div class="subs">${subs.map((s, i) => `<div class="sub${s.done ? ' is-done' : ''}"><input type="checkbox" class="subchk" data-i="${i}" ${s.done ? 'checked' : ''}><span>${esc(s.title)}</span></div>`).join('')}</div>` : ''}
     </div>
   </div>`;
 }
@@ -478,6 +532,10 @@ function openForm(x = null) {
   $('#f-date').value = x && x.due ? x.due.slice(0, 10) : '';
   $('#f-time').value = x && x.due && !x.allDay ? x.due.slice(11, 16) : '';
   $('#f-tags').value = x ? (x.tags || []).join(', ') : '';
+  $('#f-repeat').value = x ? (x.repeat || 'none') : 'none';
+  formSubs = x ? (x.subtasks || []).map(s => ({ ...s })) : [];
+  $('#f-subnew').value = '';
+  renderFormSubs();
   $('#f-del').hidden = !x;
   $('#modal').hidden = false;
   setTimeout(() => $('#f-title').focus(), 50);
@@ -498,7 +556,10 @@ $('#form').addEventListener('submit', e => {
     allDay: !!date && !time,
     remind: date ? Number($('#f-remind').value) : -1,
     tags: $('#f-tags').value.split(',').map(s => s.trim()).filter(Boolean),
+    repeat: date ? $('#f-repeat').value : 'none',
+    subtasks: formSubs.filter(s => s.title.trim()).map(s => ({ id: s.id || genId(), title: s.title.trim(), done: !!s.done })),
   };
+  snapshot();
   if (editingId) {
     const x = tasks.find(z => z.id === editingId);
     if (x) { Object.assign(x, fields); setStatus(x, $('#f-status').value); }
@@ -515,8 +576,10 @@ $('#f-cancel').addEventListener('click', closeForm);
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeForm(); });
 $('#f-del').addEventListener('click', () => {
   if (!editingId || !confirm(t('confirmDel'))) return;
+  snapshot();
   tasks = tasks.filter(z => z.id !== editingId);
   persist(); closeForm(); render();
+  toast(t('deleted'), { label: t('undo'), fn: undo });
 });
 $('#fab').addEventListener('click', () => openForm());
 
@@ -526,11 +589,8 @@ function onCardClick(e) {
   if (!el) return;
   const x = tasks.find(z => z.id === el.dataset.id);
   if (!x) return;
-  if (e.target.matches('input[type=checkbox]')) {
-    setStatus(x, e.target.checked ? 'done' : 'todo');
-    persist(); render();
-    return;
-  }
+  if (e.target.matches('input.chk')) { toggleDone(x, e.target.checked); return; }
+  if (e.target.matches('input.subchk')) { toggleSub(x, Number(e.target.dataset.i), e.target.checked); return; }
   openForm(x);
 }
 $('#list').addEventListener('click', onCardClick);
@@ -619,6 +679,117 @@ function checkReminders() {
   }
   if (changed) { try { localStorage.setItem(NOTIF_KEY, JSON.stringify(notified)); } catch (e) {} }
 }
+
+/* ---------- việc lặp lại, việc con, hoàn tác ---------- */
+const genId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const undoStack = [];
+function snapshot() {
+  undoStack.push(JSON.stringify(tasks));
+  if (undoStack.length > 30) undoStack.shift();
+}
+function undo() {
+  const prev = undoStack.pop();
+  if (!prev) return;
+  tasks = JSON.parse(prev);
+  persist(); render();
+  toast(t('undone'));
+}
+function addRepeat(dt, repeat) {
+  if (repeat === 'monthly') {
+    const tmp = new Date(dt.getFullYear(), dt.getMonth() + 1, 1);
+    const last = new Date(tmp.getFullYear(), tmp.getMonth() + 1, 0).getDate();
+    tmp.setDate(Math.min(dt.getDate(), last));
+    tmp.setHours(dt.getHours(), dt.getMinutes(), 0, 0);
+    return tmp;
+  }
+  const r = new Date(dt.getTime());
+  r.setDate(r.getDate() + (repeat === 'weekly' ? 7 : 1));
+  return r;
+}
+// Trả về hạn kế tiếp, nằm sau thời điểm hiện tại (bỏ qua các lần đã trôi qua).
+function nextDue(due, repeat, nowMs) {
+  const [d, tm] = due.split('T');
+  const [y, m, dd] = d.split('-').map(Number);
+  const [hh, mi] = (tm || '23:59').split(':').map(Number);
+  let dt = addRepeat(new Date(y, m - 1, dd, hh, mi), repeat);
+  while (dt.getTime() <= nowMs) dt = addRepeat(dt, repeat);
+  return `${ymd(dt)}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
+// Hoàn thành việc lặp lại: lưu một bản ghi "đã xong" và đẩy việc gốc sang lần kế tiếp.
+function completeRecurring(x) {
+  snapshot();
+  const now = Date.now();
+  tasks.push({
+    id: genId(), title: x.title, note: x.note, category: x.category, priority: x.priority,
+    status: 'done', due: x.due, allDay: x.allDay, remind: -1, tags: [...(x.tags || [])],
+    repeat: 'none', subtasks: (x.subtasks || []).map(s => ({ ...s, done: true })),
+    createdAt: x.createdAt, doneAt: now,
+  });
+  x.due = nextDue(x.due, x.repeat, now);
+  x.status = 'todo';
+  x.doneAt = null;
+  (x.subtasks || []).forEach(s => { s.done = false; });
+  persist(); render();
+  toast(`${t('recurNext')}: ${fmtDue(x)}`, { label: t('undo'), fn: undo });
+}
+function toggleDone(x, checked) {
+  if (checked && x.due && x.repeat && x.repeat !== 'none') { completeRecurring(x); return; }
+  snapshot();
+  setStatus(x, checked ? 'done' : 'todo');
+  persist(); render();
+  toast(checked ? t('markedDone') : t('markedUndone'), { label: t('undo'), fn: undo });
+}
+function toggleSub(x, i, checked) {
+  const s = (x.subtasks || [])[i];
+  if (!s) return;
+  snapshot();
+  s.done = checked;
+  persist(); render();
+}
+
+// Danh sách việc con trong form
+let formSubs = [];
+function renderFormSubs() {
+  $('#f-subs').innerHTML = formSubs.map((s, i) => `<div class="subrow">
+    <input type="checkbox" data-i="${i}" data-k="done" ${s.done ? 'checked' : ''}>
+    <input type="text" data-i="${i}" data-k="title" value="${esc(s.title)}" maxlength="200">
+    <button type="button" class="ghost" data-del="${i}" aria-label="remove">✕</button>
+  </div>`).join('');
+}
+function addFormSub() {
+  const input = $('#f-subnew');
+  const title = input.value.trim();
+  if (!title) return;
+  formSubs.push({ id: genId(), title, done: false });
+  input.value = '';
+  renderFormSubs();
+  input.focus();
+}
+$('#f-subadd').addEventListener('click', addFormSub);
+$('#f-subnew').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addFormSub(); } });
+$('#f-subs').addEventListener('input', e => {
+  const i = Number(e.target.dataset.i);
+  if (e.target.dataset.k === 'title' && formSubs[i]) formSubs[i].title = e.target.value;
+});
+$('#f-subs').addEventListener('change', e => {
+  const i = Number(e.target.dataset.i);
+  if (e.target.dataset.k === 'done' && formSubs[i]) formSubs[i].done = e.target.checked;
+});
+$('#f-subs').addEventListener('click', e => {
+  const b = e.target.closest('[data-del]');
+  if (!b) return;
+  formSubs.splice(Number(b.dataset.del), 1);
+  renderFormSubs();
+});
+
+// Ctrl+Z / Cmd+Z để hoàn tác (khi không đang gõ trong ô nhập)
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' &&
+      !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+    e.preventDefault();
+    undo();
+  }
+});
 
 /* ---------- init ---------- */
 applyI18n();
