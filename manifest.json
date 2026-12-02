@@ -1,6 +1,6 @@
 {
-  "name": "Công việc của tôi",
-  "short_name": "Công việc",
+  "name": "Trợ lý công việc cá nhân",
+  "short_name": "Trợ lý",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
