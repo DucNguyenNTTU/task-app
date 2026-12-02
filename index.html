@@ -114,6 +114,11 @@ main{max-width:760px;margin:0 auto;padding:0 16px 96px}
 .subrow input[type=text]{flex:1}
 .subadd{display:flex;gap:6px}
 .subadd input{flex:1}
+.confirm-modal{align-items:center}
+.dlg{background:var(--card);width:min(90vw,360px);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.dlg-h{font-weight:700;font-size:16px}
+.dlg p{margin:0;color:var(--text)}
+#confirmBox{z-index:30}
 </style>
 </head>
 <body>
@@ -266,6 +271,18 @@ main{max-width:760px;margin:0 auto;padding:0 16px 96px}
 
 <div id="toasts"></div>
 
+<div id="confirmBox" class="modal confirm-modal" hidden>
+  <div class="dlg" role="dialog" aria-modal="true">
+    <div class="dlg-h" data-i18n="appName">Trợ lý công việc cá nhân</div>
+    <p id="confirmMsg"></p>
+    <div class="btns">
+      <span class="grow"></span>
+      <button type="button" id="confirmNo" class="ghost" data-i18n="cancel">Hủy</button>
+      <button type="button" id="confirmYes" class="danger" data-i18n="confirmYes">Xóa</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const KEY = 'tasks.v1', LANG_KEY = 'tasks.lang', NOTIF_KEY = 'tasks.notified';
 
@@ -281,20 +298,20 @@ const I18N = {
     title:'Tiêu đề', note:'Ghi chú', category:'Danh mục', status:'Trạng thái', priority:'Ưu tiên',
     remind:'Nhắc trước', due:'Hạn chót', time:'Giờ', tags:'Thẻ (cách nhau bằng dấu phẩy)',
     save:'Lưu', cancel:'Hủy', del:'Xóa', newTask:'Thêm công việc', editTask:'Sửa công việc',
-    confirmDel:'Xóa công việc này?', titleReq:'Vui lòng nhập tiêu đề.',
+    confirmDel:'Xóa công việc {x}?', titleReq:'Nhập tiêu đề công việc', appName:'Trợ lý công việc cá nhân', confirmYes:'Xóa', saved:'Đã lưu công việc {x}', reminderMsg:'Nhắc công việc {x}: {d}',
     empty:'Chưa có công việc nào. Bấm + để thêm.', noMatch:'Không có việc phù hợp bộ lọc.',
     noDue:'Không hạn', today:'Hôm nay', monthView:'Tháng', weekView:'Tuần',
     noDayTasks:'Không có việc trong ngày này.',
     wd:['T2','T3','T4','T5','T6','T7','CN'],
     sTotal:'Tổng số việc', sDone:'Đã hoàn thành', sRate:'Tỷ lệ hoàn thành', sOverdue:'Quá hạn',
     sLast7:'Hoàn thành 7 ngày gần đây', sByCat:'Theo danh mục',
-    reminder:'Nhắc việc', notifOn:'Thông báo đã bật', notifDenied:'Trình duyệt đã chặn thông báo. Hãy bật lại trong cài đặt.',
-    notifNa:'Trình duyệt không hỗ trợ thông báo', saveFail:'Không lưu được dữ liệu (bộ nhớ đầy hoặc bị chặn).',
+    notifOn:'Đã bật thông báo', notifDenied:'Đã chặn thông báo. Hãy bật lại trong cài đặt trình duyệt',
+    notifNa:'Trình duyệt không hỗ trợ thông báo', saveFail:'Không lưu được công việc',
     due_at:'Hạn',
     repeat:'Lặp lại', subtasks:'Việc con', addSub:'Thêm việc con...', add:'Thêm',
     rp_none:'Không lặp', rp_daily:'Hằng ngày', rp_weekly:'Hằng tuần', rp_monthly:'Hằng tháng',
-    undo:'Hoàn tác', undone:'Đã hoàn tác', markedDone:'Đã hoàn thành', markedUndone:'Đã bỏ hoàn thành',
-    deleted:'Đã xóa', recurNext:'Chuyển sang lần tiếp theo',
+    undo:'Hoàn tác', undone:'Đã hoàn tác thao tác', markedDone:'Đã hoàn thành công việc {x}', markedUndone:'Đã bỏ hoàn thành công việc {x}',
+    deleted:'Đã xóa công việc {x}', recurNext:'Chuyển công việc {x} sang lần tiếp theo: {d}',
   },
   en: {
     appTitle:'My Tasks', tabList:'List', tabCal:'Calendar', tabStats:'Stats',
@@ -307,20 +324,20 @@ const I18N = {
     title:'Title', note:'Note', category:'Category', status:'Status', priority:'Priority',
     remind:'Remind me', due:'Due date', time:'Time', tags:'Tags (comma separated)',
     save:'Save', cancel:'Cancel', del:'Delete', newTask:'New task', editTask:'Edit task',
-    confirmDel:'Delete this task?', titleReq:'Please enter a title.',
+    confirmDel:'Delete task {x}?', titleReq:'Enter a task title', appName:'Personal Task Assistant', confirmYes:'Delete', saved:'Saved task {x}', reminderMsg:'Reminder for task {x}: {d}',
     empty:'No tasks yet. Tap + to add one.', noMatch:'No tasks match the filter.',
     noDue:'No due date', today:'Today', monthView:'Month', weekView:'Week',
     noDayTasks:'No tasks on this day.',
     wd:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
     sTotal:'Total tasks', sDone:'Completed', sRate:'Completion rate', sOverdue:'Overdue',
     sLast7:'Completed in the last 7 days', sByCat:'By category',
-    reminder:'Reminder', notifOn:'Notifications are on', notifDenied:'Notifications are blocked. Enable them in browser settings.',
-    notifNa:'This browser does not support notifications', saveFail:'Could not save data (storage full or blocked).',
+    notifOn:'Notifications enabled', notifDenied:'Notifications are blocked. Enable them in browser settings',
+    notifNa:'This browser does not support notifications', saveFail:'Could not save task',
     due_at:'Due',
     repeat:'Repeat', subtasks:'Subtasks', addSub:'Add subtask...', add:'Add',
     rp_none:'Does not repeat', rp_daily:'Daily', rp_weekly:'Weekly', rp_monthly:'Monthly',
-    undo:'Undo', undone:'Undone', markedDone:'Marked done', markedUndone:'Marked not done',
-    deleted:'Deleted', recurNext:'Moved to next occurrence',
+    undo:'Undo', undone:'Undid last action', markedDone:'Completed task {x}', markedUndone:'Reopened task {x}',
+    deleted:'Deleted task {x}', recurNext:'Moved task {x} to next occurrence: {d}',
   }
 };
 
@@ -338,6 +355,8 @@ let editingId = null;
 
 const $ = s => document.querySelector(s);
 const t = k => (I18N[lang][k] ?? I18N.en[k] ?? k);
+// Thay {x}, {d} trong chuỗi bằng giá trị thật: Hành động + Đối tượng
+const tf = (k, vars = {}) => t(k).replace(/\{(\w+)\}/g, (_, n) => (vars[n] ?? ''));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -571,15 +590,35 @@ $('#form').addEventListener('submit', e => {
   persist();
   closeForm();
   render();
+  toast(tf('saved', { x: title }), { label: t('undo'), fn: undo });
 });
 $('#f-cancel').addEventListener('click', closeForm);
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeForm(); });
-$('#f-del').addEventListener('click', () => {
-  if (!editingId || !confirm(t('confirmDel'))) return;
+// Hộp xác nhận trong app (thay cho confirm() của trình duyệt)
+function askConfirm(msg) {
+  return new Promise(resolve => {
+    const box = $('#confirmBox'), yes = $('#confirmYes'), no = $('#confirmNo');
+    $('#confirmMsg').textContent = msg;
+    box.hidden = false;
+    const finish = v => {
+      box.hidden = true;
+      yes.onclick = no.onclick = box.onclick = null;
+      resolve(v);
+    };
+    yes.onclick = () => finish(true);
+    no.onclick = () => finish(false);
+    box.onclick = e => { if (e.target === box) finish(false); };
+  });
+}
+$('#f-del').addEventListener('click', async () => {
+  if (!editingId) return;
+  const x = tasks.find(z => z.id === editingId);
+  if (!x) return;
+  if (!(await askConfirm(tf('confirmDel', { x: x.title })))) return;
   snapshot();
   tasks = tasks.filter(z => z.id !== editingId);
   persist(); closeForm(); render();
-  toast(t('deleted'), { label: t('undo'), fn: undo });
+  toast(tf('deleted', { x: x.title }), { label: t('undo'), fn: undo });
 });
 $('#fab').addEventListener('click', () => openForm());
 
@@ -657,10 +696,10 @@ function getNotified() {
   try { return JSON.parse(localStorage.getItem(NOTIF_KEY) || '{}'); } catch (e) { return {}; }
 }
 function notify(x) {
-  const body = `${x.title} · ${fmtDue(x)}`;
-  toast(`⏰ ${t('reminder')}: ${body}`);
+  const body = tf('reminderMsg', { x: x.title, d: fmtDue(x) });
+  toast('⏰ ' + body);
   if ('Notification' in window && Notification.permission === 'granted') {
-    try { new Notification(t('reminder'), { body }); } catch (e) {}
+    try { new Notification(t('appName'), { body }); } catch (e) {}
   }
 }
 // Nhắc việc khi app đang mở: kiểm tra mỗi 30 giây, mỗi lần nhắc chỉ hiện một lần.
@@ -730,14 +769,14 @@ function completeRecurring(x) {
   x.doneAt = null;
   (x.subtasks || []).forEach(s => { s.done = false; });
   persist(); render();
-  toast(`${t('recurNext')}: ${fmtDue(x)}`, { label: t('undo'), fn: undo });
+  toast(tf('recurNext', { x: x.title, d: fmtDue(x) }), { label: t('undo'), fn: undo });
 }
 function toggleDone(x, checked) {
   if (checked && x.due && x.repeat && x.repeat !== 'none') { completeRecurring(x); return; }
   snapshot();
   setStatus(x, checked ? 'done' : 'todo');
   persist(); render();
-  toast(checked ? t('markedDone') : t('markedUndone'), { label: t('undo'), fn: undo });
+  toast(tf(checked ? 'markedDone' : 'markedUndone', { x: x.title }), { label: t('undo'), fn: undo });
 }
 function toggleSub(x, i, checked) {
   const s = (x.subtasks || [])[i];
